@@ -1,0 +1,66 @@
+//=============================================================
+// UART Transmitter (standalone)
+// Sends one byte: START(0) -> 8 data bits (LSB first) -> STOP(1)
+//=============================================================
+module uart_tx (
+    input  wire clk,
+    input  wire rst,           // synchronous reset, active high
+    input  wire tick,          // 1x baud tick, comes from baud_gen
+    input  wire tx_start,      // pulse high for 1 clk to begin sending
+    input  wire [7:0] tx_data, // the byte to send
+    output reg  tx,            // serial output line
+    output reg  tx_busy        // high while currently sending
+);
+
+    localparam IDLE  = 0;
+    localparam START = 1;
+    localparam DATA  = 2;
+    localparam STOP  = 3;
+
+    reg [1:0] state     = IDLE;
+    reg [2:0] bit_index = 0;
+    reg [7:0] data_buf  = 0;
+
+    always @(posedge clk) begin
+        if (rst) begin
+            state   <= IDLE;
+            tx      <= 1'b1;    // idle line is HIGH
+            tx_busy <= 0;
+        end else begin
+            case (state)
+
+                IDLE: begin
+                    tx      <= 1'b1;
+                    tx_busy <= 0;
+                    if (tx_start) begin
+                        data_buf <= tx_data;
+                        tx_busy  <= 1;
+                        state    <= START;
+                    end
+                end
+
+                START: if (tick) begin
+                    tx        <= 1'b0;   // start bit
+                    bit_index <= 0;
+                    state     <= DATA;
+                end
+
+                DATA: if (tick) begin
+                    tx <= data_buf[bit_index];   // send current bit, LSB first
+                    if (bit_index == 7)
+                        state <= STOP;
+                    else
+                        bit_index <= bit_index + 1;
+                end
+
+                STOP: if (tick) begin
+                    tx      <= 1'b1;     // stop bit
+                    tx_busy <= 0;
+                    state   <= IDLE;
+                end
+
+            endcase
+        end
+    end
+
+endmodule

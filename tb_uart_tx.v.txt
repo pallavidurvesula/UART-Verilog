@@ -1,0 +1,57 @@
+//=============================================================
+// Testbench: baud_gen + uart_tx together.
+// Sends the byte 0x55 (binary 01010101) and prints the tx line
+// every time it changes, so you can check the bit pattern by eye.
+//=============================================================
+`timescale 1ns/1ps
+
+module tb_uart_tx;
+
+    reg clk = 0;
+    reg rst = 1;
+    reg tx_start = 0;
+    reg [7:0] tx_data = 0;
+
+    wire tick, tick_x16;
+    wire tx, tx_busy;
+
+    // 50 MHz clock -> 20ns period
+    always #10 clk = ~clk;
+
+    baud_gen #(
+        .CLK_FREQ(50_000_000),
+        .BAUD_RATE(1_000_000)   // fast fake baud rate so sim finishes quickly
+    ) baud_inst (
+        .clk(clk), .rst(rst),
+        .tick(tick), .tick_x16(tick_x16)
+    );
+
+    uart_tx tx_inst (
+        .clk(clk), .rst(rst),
+        .tick(tick),
+        .tx_start(tx_start),
+        .tx_data(tx_data),
+        .tx(tx),
+        .tx_busy(tx_busy)
+    );
+
+    initial begin
+        $display("Starting TX test...");
+        #100 rst = 0;
+
+        #100 tx_data = 8'h55;   // 0101 0101 -> good toggling pattern to check
+        tx_start = 1;
+        #20 tx_start = 0;
+
+        // wait until tx_busy goes back to 0 (byte fully sent)
+        wait (tx_busy == 0);
+        #200 $display("TX finished sending 0x55.");
+
+        #200 $finish;
+    end
+
+    // print every time tx changes, so you can read the bit pattern
+    always @(tx)
+        $display("t=%0t : tx = %b", $time, tx);
+
+endmodule

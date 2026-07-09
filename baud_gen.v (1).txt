@@ -1,0 +1,50 @@
+//=============================================================
+// Baud Rate Generator (standalone)
+// Divides the system clock down into timing ticks for UART.
+//
+// tick_x16 -> fires 16 times per bit period (used later by RX)
+// tick     -> fires once per bit period      (used later by TX)
+//=============================================================
+module baud_gen #(
+    parameter CLK_FREQ  = 50_000_000,  // your FPGA clock speed, in Hz
+    parameter BAUD_RATE = 9600         // desired baud rate
+)(
+    input  wire clk,
+    input  wire rst,        // synchronous reset, active high
+    output reg  tick,       // 1x baud tick
+    output reg  tick_x16    // 16x baud tick
+);
+
+    // how many clock cycles = 1/16th of a bit period
+    localparam DIV_16X = CLK_FREQ / (BAUD_RATE * 16);
+
+    reg [$clog2(DIV_16X+1):0] count16   = 0;  // counts up to DIV_16X
+    reg [3:0]                 sub_count = 0;  // counts 0..15 to pick every 16th tick
+
+    always @(posedge clk) begin
+        if (rst) begin
+            count16   <= 0;
+            sub_count <= 0;
+            tick      <= 0;
+            tick_x16  <= 0;
+        end else begin
+            tick     <= 0;     // default: no pulse this cycle
+            tick_x16 <= 0;
+
+            if (count16 == DIV_16X - 1) begin
+                count16  <= 0;
+                tick_x16 <= 1;          // one full 1/16th-bit period has passed
+
+                if (sub_count == 15) begin
+                    sub_count <= 0;
+                    tick      <= 1;     // 16 tick_x16's have passed = 1 full bit period
+                end else begin
+                    sub_count <= sub_count + 1;
+                end
+            end else begin
+                count16 <= count16 + 1;
+            end
+        end
+    end
+
+endmodule

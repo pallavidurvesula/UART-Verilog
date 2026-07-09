@@ -1,0 +1,42 @@
+//=============================================================
+// Testbench: just tests baud_gen on its own.
+// Uses a fast fake baud rate so the simulation finishes quickly.
+// Run with Icarus Verilog (or use as a Vivado simulation source):
+//   iverilog -o sim baud_gen.v tb_baud_gen.v
+//   vvp sim
+//=============================================================
+`timescale 1ns/1ps
+
+module tb_baud_gen;
+
+    reg clk = 0;
+    reg rst = 1;
+    wire tick, tick_x16;
+
+    // use a high "baud rate" just so the sim finishes fast
+    baud_gen #(
+        .CLK_FREQ(50_000_000),
+        .BAUD_RATE(1_000_000)
+    ) dut (
+        .clk(clk),
+        .rst(rst),
+        .tick(tick),
+        .tick_x16(tick_x16)
+    );
+
+    // 50 MHz clock -> 20ns period
+    always #10 clk = ~clk;
+
+    initial begin
+        #100 rst = 0;
+        #5000 $finish;     // run long enough to see several ticks
+    end
+
+    // print every time a tick fires, so you can check the spacing
+    always @(posedge tick_x16)
+        $display("t=%0t : tick_x16", $time);
+
+    always @(posedge tick)
+        $display("t=%0t : tick (1 full bit period)", $time);
+
+endmodule

@@ -1,0 +1,45 @@
+module uart_top #(
+    parameter CLK_FREQ  = 50_000_000,
+    parameter BAUD_RATE = 9600
+)(
+    input  wire clk,
+    input  wire rst,
+    input  wire       tx_start,
+    input  wire [7:0] tx_data,
+    output wire       tx,
+    output wire       tx_busy,
+    input  wire       rx,
+    output wire [7:0] rx_data,
+    output wire       rx_done
+);
+
+    wire baud_tick;
+    wire baud_tick_x16;
+
+    baud_gen #(
+        .CLK_FREQ(CLK_FREQ),
+        .BAUD_RATE(BAUD_RATE)
+    ) baud_inst (
+        .clk(clk), .rst(rst),
+        .tick(baud_tick),
+        .tick_x16(baud_tick_x16)
+    );
+
+    uart_tx tx_inst (
+        .clk(clk), .rst(rst),
+        .tick(baud_tick),
+        .tx_start(tx_start),
+        .tx_data(tx_data),
+        .tx(tx),
+        .tx_busy(tx_busy)
+    );
+
+    uart_rx rx_inst (
+        .clk(clk), .rst(rst),
+        .tick_x16(baud_tick_x16),
+        .rx(rx),
+        .rx_data(rx_data),
+        .rx_done(rx_done)
+    );
+
+endmodule

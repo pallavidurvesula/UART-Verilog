@@ -1,0 +1,72 @@
+module uart_rx (
+    input  wire clk,
+    input  wire rst,
+    input  wire tick_x16,
+    input  wire rx,
+    output reg  [7:0] rx_data,
+    output reg  rx_done
+);
+
+    localparam IDLE  = 0;
+    localparam START = 1;
+    localparam DATA  = 2;
+    localparam STOP  = 3;
+
+    reg [1:0] state        = IDLE;
+    reg [3:0] sample_count = 0;
+    reg [2:0] bit_index    = 0;
+    reg [7:0] data_buf     = 0;
+
+    always @(posedge clk) begin
+        if (rst) begin
+            state        <= IDLE;
+            rx_done      <= 0;
+            sample_count <= 0;
+            bit_index    <= 0;
+        end else begin
+            rx_done <= 0;
+            case (state)
+                IDLE: begin
+                    if (rx == 1'b0) begin
+                        state        <= START;
+                        sample_count <= 0;
+                    end
+                end
+                START: if (tick_x16) begin
+                    if (sample_count == 7) begin
+                        if (rx == 1'b0) begin
+                            sample_count <= 0;
+                            bit_index    <= 0;
+                            state        <= DATA;
+                        end else begin
+                            state <= IDLE;
+                        end
+                    end else begin
+                        sample_count <= sample_count + 1;
+                    end
+                end
+                DATA: if (tick_x16) begin
+                    if (sample_count == 15) begin
+                        data_buf[bit_index] <= rx;
+                        sample_count <= 0;
+                        if (bit_index == 7)
+                            state <= STOP;
+                        else
+                            bit_index <= bit_index + 1;
+                    end else begin
+                        sample_count <= sample_count + 1;
+                    end
+                end
+                STOP: if (tick_x16) begin
+                    if (sample_count == 15) begin
+                        rx_data <= data_buf;
+                        rx_done <= 1;
+                        state   <= IDLE;
+                    end else begin
+                        sample_count <= sample_count + 1;
+                    end
+                end
+            endcase
+        end
+    end
+endmodule
